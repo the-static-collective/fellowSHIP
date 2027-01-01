@@ -1,0 +1,106 @@
+[
+  {
+    "repo": "fellowSHIP",
+    "ref": "e6e088febcb9dc324092e80bd76c4adf2d6e7044",
+    "path": "db/neon-schema.sql",
+    "blob": "2ad7529dd84bd420a37a17424e896d9943c6eb5f",
+    "local": "donors/fellowSHIP/db__neon-schema.sql",
+    "url": "https://github.com/the-static-collective/fellowSHIP/blob/e6e088febcb9dc324092e80bd76c4adf2d6e7044/db/neon-schema.sql",
+    "sha256": "c07bc1d6e953bc421c82e650b2384238d08e20dba5853a40ec2bc1f370ebc695"
+  },
+  {
+    "repo": "fellowSHIP",
+    "ref": "e6e088febcb9dc324092e80bd76c4adf2d6e7044",
+    "path": "db/004_verified_invites.sql",
+    "blob": "771fc00c5d3072995ff16a795c113bcf99a61ccb",
+    "local": "donors/fellowSHIP/db__004_verified_invites.sql",
+    "url": "https://github.com/the-static-collective/fellowSHIP/blob/e6e088febcb9dc324092e80bd76c4adf2d6e7044/db/004_verified_invites.sql",
+    "sha256": "13a114e80913c4671b41ec2548b52077f62d4b25b88e28c8853f98e38213ff2a"
+  },
+  {
+    "repo": "fellowSHIP",
+    "ref": "e6e088febcb9dc324092e80bd76c4adf2d6e7044",
+    "path": "db/005_create_room_rpc.sql",
+    "blob": "05eec1957d551cbc082a40237e5132d235b9de82",
+    "local": "donors/fellowSHIP/db__005_create_room_rpc.sql",
+    "url": "https://github.com/the-static-collective/fellowSHIP/blob/e6e088febcb9dc324092e80bd76c4adf2d6e7044/db/005_create_room_rpc.sql",
+    "sha256": "c05ea7e9f6522fc3a11d7d54508a1dd3e1add57ce68fc077bcb72175165154d8"
+  },
+  {
+    "repo": "fellowSHIP",
+    "ref": "e6e088febcb9dc324092e80bd76c4adf2d6e7044",
+    "path": "docs/ARCHITECTURE.md",
+    "blob": "9aaf3df849ce9550f4eddca7c06a5fdc81361c1b",
+    "local": "donors/fellowSHIP/docs__ARCHITECTURE.md",
+    "url": "https://github.com/the-static-collective/fellowSHIP/blob/e6e088febcb9dc324092e80bd76c4adf2d6e7044/docs/ARCHITECTURE.md",
+    "sha256": "525b79bcb48211283b68b3093fbbc6f02c134788a399b0a821814a40965995a9"
+  },
+  {
+    "repo": "fellowSHIP",
+    "ref": "e6e088febcb9dc324092e80bd76c4adf2d6e7044",
+    "path": "docs/NEON_PILOT_STATUS.md",
+    "blob": "d92c9a4b87508b1a0c1408fb3664ef9622997135",
+    "local": "donors/fellowSHIP/docs__NEON_PILOT_STATUS.md",
+    "url": "https://github.com/the-static-collective/fellowSHIP/blob/e6e088febcb9dc324092e80bd76c4adf2d6e7044/docs/NEON_PILOT_STATUS.md",
+    "sha256": "d17cd443cd0eb1ea592e7eccbf55c4815cabaa8b75824caf46fd5ed422d913e5"
+  },
+  {
+    "repo": "freeport",
+    "ref": "9d47e84ef1c05b503dfa9fca5f559a092ac83c33",
+    "path": "migrations/008-relatte-review-records.sql",
+    "blob": "e6f346b6580e6d37e2212976cd9fe13844505dff",
+    "local": "donors/freeport/migrations__008-relatte-review-records.sql",
+    "url": "https://github.com/the-static-collective/freeport/blob/9d47e84ef1c05b503dfa9fca5f559a092ac83c33/migrations/008-relatte-review-records.sql",
+    "sha256": "d55ccc41174600679d93d2e59e40a09baa799a59fbeb821cf9261a9f45d44938"
+  },
+  {
+    "repo": "freeport",
+    "ref": "9d47e84ef1c05b503dfa9fca5f559a092ac83c33",
+    "path": "docs/FREEPORT-008-RELATTE-NEON.md",
+    "blob": "65b4f25ac27ee8cfaeae19334e47d6efc41359cc",
+    "local": "donors/freeport/docs__FREEPORT-008-RELATTE-NEON.md",
+    "url": "https://github.com/the-static-collective/freeport/blob/9d47e84ef1c05b503dfa9fca5f559a092ac83c33/docs/FREEPORT-008-RELATTE-NEON.md",
+    "sha256": "191c23c03c1d68f77740eaa6d76b56289beac059193cb59bc4558261b1efbad6"
+  },
+  {
+    "repo": "reLATTE",
+    "ref": "08b45ed4b5a62714c197942438ec2c9fc4d62571",
+    "path": "src/capability-kernel.ts",
+    "blob": "4cbf1c018974b0bdf25fa07dbe3fa4af92642470",
+    "local": "donors/reLATTE/src__capability-kernel.ts",
+    "url": "https://github.com/the-static-collective/reLATTE/blob/08b45ed4b5a62714c197942438ec2c9fc4d62571/src/capability-kernel.ts",
+    "sha256": "2847695ed58999ccdf699bd5a04b96c343b5451f23edbd4ad7995debec46116b"
+  },
+  {
+    "repo": "reLATTE",
+    "ref": "08b45ed4b5a62714c197942438ec2c9fc4d62571",
+    "path": "docs/CAPABILITY-KERNEL-001.md",
+    "blob": "5fcd387e37bd43d017341d5afc6c95c3cdc1686c",
+    "local": "donors/reLATTE/docs__CAPABILITY-KERNEL-001.md",
+    "url": "https://github.com/the-static-collective/reLATTE/blob/08b45ed4b5a62714c197942438ec2c9fc4d62571/docs/CAPABILITY-KERNEL-001.md",
+    "sha256": "8d59e7b4ee02566f15467608808444a149e13ca681e986aa8740c282020b6cbd"
+  },
+  {
+    "repo": "reLATTE",
+    "ref": "08b45ed4b5a62714c197942438ec2c9fc4d62571",
+    "path": "docs/TWO-WORLDS-IN-A-BOX-001.md",
+    "blob": "f40c8c787bfcd47fc0d647d1db95ff66f431e699",
+    "local": "donors/reLATTE/docs__TWO-WORLDS-IN-A-BOX-001.md",
+    "url": "https://github.com/the-static-collective/reLATTE/blob/08b45ed4b5a62714c197942438ec2c9fc4d62571/docs/TWO-WORLDS-IN-A-BOX-001.md",
+    "sha256": "6725ba9188b96c5fdbd9dc3694f78674dffbeddb1084f995dab0d8e97e1445cc"
+  },
+  {
+    "repo": "Home 011 retained native source",
+    "ref": "017c21d9af047bce14ca7a3368cfeb0bf5fd3358feb4063947d4213d2d08a2c4",
+    "path": "donors/first-campfire/idgaf.js",
+    "local": "donors/IDGAF.cjs",
+    "sha256": "af29f856671c2d9e91eff4737a851a62837a62e46896dd1cb45ad8967e0d7a78"
+  },
+  {
+    "repo": "Home 011 retained native source",
+    "ref": "017c21d9af047bce14ca7a3368cfeb0bf5fd3358feb4063947d4213d2d08a2c4",
+    "path": "src/season.js",
+    "local": "donors/season-011.js",
+    "sha256": "bc43d52f8c3251116370773f82091466a81df7c1bf7bbfda0246ed9c9a03c52c"
+  }
+]
