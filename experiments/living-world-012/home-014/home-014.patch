@@ -1,0 +1,540 @@
+--- a/android/AndroidManifest.xml
++++ b/android/AndroidManifest.xml
+@@ -1,2 +1,3 @@
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.staticcollective.reclamation.expedition" android:versionCode="11" android:versionName="0.11.0">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.staticcollective.reclamation.expedition" android:versionCode="14" android:versionName="0.14.0">
++ <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+--- a/android/java/org/staticcollective/reclamation/HomeActivity.java
++++ b/android/java/org/staticcollective/reclamation/HomeActivity.java
+@@ -3,3 +3,3 @@
+ public class HomeActivity extends Activity {
+- static final String ORIGIN="https://reclamation.local/";static final int VPN=42,IMPORT=43,EXPORT=44,TREASURE_PICK=61,TREASURE_CAMERA=62;private VoiceOrgan voice;private WebView web;private String page="home.html";private ArrayList<String> selected;private int focusMinutes=30;private String exportData;private String treasurePhotoId;
++ static final String ORIGIN="https://reclamation.local/";static final int VPN=42,IMPORT=43,EXPORT=44,TREASURE_PICK=61,TREASURE_CAMERA=62;private VoiceOrgan voice;private HarborOrgan harbor=new HarborOrgan();private WebView web;private String page="home.html";private ArrayList<String> selected;private int focusMinutes=30;private String exportData;private String treasurePhotoId;
+  @Override public void onCreate(Bundle state){super.onCreate(state);if(state!=null)treasurePhotoId=state.getString("treasurePhotoId");web=new WebView(this);setContentView(web);voice=new VoiceOrgan(this,new VoiceOrgan.Callbacks(){public void status(String t){web.evaluateJavascript("window.voiceStatus && window.voiceStatus("+JSONObject.quote(t)+")",null);}public void transcript(String t){web.evaluateJavascript("window.receiveVoice && window.receiveVoice("+JSONObject.quote(t)+")",null);}});WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setAllowFileAccessFromFileURLs(false);w.setAllowUniversalAccessFromFileURLs(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setBlockNetworkLoads(true);web.addJavascriptInterface(new Bridge(),"AndroidHome");
+@@ -22,3 +22,3 @@
+  @Override protected void onPause(){super.onPause();if(voice!=null)voice.cancelVoice();}
+- @Override protected void onDestroy(){if(voice!=null)voice.destroy();super.onDestroy();}
++ @Override protected void onDestroy(){if(voice!=null)voice.destroy();harbor.close();super.onDestroy();}
+ 
+@@ -32,2 +32,3 @@
+  private class Bridge{
++  @JavascriptInterface public void harborAction(String id,String op,String json){if(id==null||!id.matches("[0-9]{1,12}")||op==null||json==null||json.length()>18000)return;harbor.call(op,json,result->runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window.harborResponse && window.harborResponse("+JSONObject.quote(id)+","+JSONObject.quote(result)+")",null);}));}
+   @JavascriptInterface public String hashLibrarian(String value){if(value==null||value.length()>400000)return "";return WavPacket.sha256(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+--- a/build-apk.sh
++++ b/build-apk.sh
+@@ -21,4 +21,4 @@
+ if [ ! -f "$OUT/dev-signing.jks" ]; then keytool -genkeypair -keystore "$OUT/dev-signing.jks" -alias test -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Reclamation local test" >/dev/null; fi
+-"$BT/apksigner" sign --ks "$OUT/dev-signing.jks" --ks-key-alias test --ks-pass pass:android --key-pass pass:android --out RECLAMATION-HOME-011.apk "$OUT/aligned.apk"
+-"$BT/apksigner" verify --verbose --print-certs RECLAMATION-HOME-011.apk
+-"$BT/aapt2" dump badging RECLAMATION-HOME-011.apk | head -16
++"$BT/apksigner" sign --ks "$OUT/dev-signing.jks" --ks-key-alias test --ks-pass pass:android --key-pass pass:android --out RECLAMATION-HOME-014.apk "$OUT/aligned.apk"
++"$BT/apksigner" verify --verbose --print-certs RECLAMATION-HOME-014.apk
++"$BT/aapt2" dump badging RECLAMATION-HOME-014.apk | head -16
+--- a/src/build.py
++++ b/src/build.py
+@@ -26,3 +26,3 @@
+ s=s.replace('/*TREASURY-NATIVE*/',esc((root/'src/treasury-native.cjs').read_text())).replace('/*LIVING-TREASURY*/',esc((root/'src/treasury.js').read_text()))
+-s=s.replace('/*SEASON*/',esc((root/'src/season.js').read_text()))
++s=s.replace('/*SEASON*/',esc((root/'src/season.js').read_text())).replace('/*HARBOR*/',esc((root/'src/harbor.js').read_text())).replace('/*HARBOR-UI*/',esc((root/'src/harbor-ui.inc').read_text()))
+ bank={f.stem:'data:audio/wav;base64,'+base64.b64encode(f.read_bytes()).decode() for f in (root/'android/assets/voice').glob('*.wav')}
+--- a/src/home-shell.html
++++ b/src/home-shell.html
+@@ -4,3 +4,3 @@
+ *{box-sizing:border-box}body{margin:0;background:#101b21;color:var(--ink);font:16px/1.45 system-ui,sans-serif}main{max-width:560px;margin:auto;padding:12px 16px 98px}button,input{font:inherit}button{cursor:pointer;color:var(--ink);background:#253b3b;border:1px solid #41605b;border-radius:15px;padding:12px 14px;text-align:left;min-height:48px}button:focus-visible,input:focus-visible{outline:3px solid var(--gold)}button.gold{background:var(--gold);color:#19251f;border:none;font-weight:800}.small{font-size:13px;color:var(--muted)}.cap{font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}h1,h2,h3,p{margin:0}h1{font-size:36px;line-height:1.03;letter-spacing:-1.5px}h2{font-size:21px;letter-spacing:-.4px}p{margin:6px 0}.hero{position:relative;border-radius:24px;overflow:hidden;min-height:240px;background:#2c483f url('/*COVER*/') center 38%/cover;display:flex;align-items:end;border:1px solid #536957}.hero>div{width:100%;padding:90px 19px 20px;background:linear-gradient(transparent,#0c1a20ed 83%)}.hud{display:flex;justify-content:space-between;align-items:center;padding:5px 1px 10px}.status{border:1px solid #507367;border-radius:50px;padding:5px 9px;color:var(--mint);font-size:11px}.card{background:var(--card);border:1px solid #3a5650;border-radius:20px;margin-top:12px;padding:16px}.row{display:flex;gap:8px;align-items:center}.spread{justify-content:space-between}.progress{display:flex;gap:7px;margin:13px 0}.progress i{height:6px;background:#425c53;border-radius:4px;flex:1}.progress i.on{background:var(--mint)}.quest{width:100%;margin:5px 0;display:grid;grid-template-columns:36px 1fr auto;gap:9px;align-items:center}.quest.done{background:#284b3e;border-color:#7fb38b}.quest span:first-child{font-size:24px}.quest b{display:block}.quest small{display:block;color:var(--muted);font-size:12px}.quest strong{color:var(--mint)}.bonus{border-style:dashed;border-color:#ad9461}.talk{display:flex;gap:6px}.talk input{width:100%;min-width:0;background:#0d1b1f;color:var(--ink);border:1px solid #526d65;border-radius:14px;padding:14px}.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);display:grid;grid-template-columns:repeat(5,1fr);gap:5px;background:#101b21f2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:10;border-top:1px solid #38534e}.nav button{text-align:center;font-size:12px;padding:9px 4px}.nav button.selected{background:#496651;color:#fff}.danger{border-color:var(--peach);color:var(--peach);background:transparent}.legend{background:linear-gradient(120deg,#5a4c29,#253b38);border-color:#bda266}.item{border-radius:16px;padding:13px;background:#213331;border:1px solid #49675b;margin:10px 0}.item.legend{background:linear-gradient(120deg,#5a4c29,#253b38);border-color:#bda266}.tilegrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}.tilegrid button{font-size:14px}.tag{font-size:12px;color:var(--gold)}.hidden{display:none}a{color:var(--mint)}.notice{min-height:20px;color:var(--mint);font-size:13px;margin-top:7px}.offline{color:var(--gold);font-weight:700}.chip{font-size:12px;padding:7px 9px;min-height:36px}.full{width:100%;text-align:center}.glow{color:var(--mint)}details{margin:12px 0}summary{cursor:pointer}.field{width:100%;padding:10px;background:#142526;color:var(--ink);border:1px solid #506b60;border-radius:10px;margin:5px 0}.hero h1{max-width:320px}.topline{font-weight:700;letter-spacing:1px;font-size:11px}.muted{color:var(--muted)}
+-.chestHero{background:linear-gradient(140deg,#59432d,#283d36);border:1px solid #aa8856;border-radius:22px;padding:20px;color:var(--ink);margin:10px 0}.chestHero h1{font-size:33px}.treasurePic{width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#122325;margin:8px 0}.chest-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.chest-grid button{width:100%;text-align:left;min-height:52px}.chest-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:7px 0}.chest-thumb{width:56px;height:56px;object-fit:cover;border-radius:9px}.chest-item span{overflow-wrap:anywhere}.chest-count{font-size:31px;font-weight:700;color:var(--gold)}.wrap{flex-wrap:wrap}.chest-list{max-height:none}.chest-item .small{font-size:12px}.draftPreview{white-space:pre-wrap;overflow-wrap:anywhere}.chestHero .small{color:#eeddba}.spark{border:1px solid #dcbd7d;background:linear-gradient(135deg,#304d42,#32342a)}.spark-count{font-size:26px;font-weight:700;color:var(--gold)}.spark-grid{display:grid;grid-template-columns:repeat(26,1fr);gap:3px;margin:12px 0}.spark-grid i{aspect-ratio:1;border-radius:2px;background:#8d998243}.spark-grid i.marked{background:var(--gold)}.fielddoor{border:1px solid #789f98;background:linear-gradient(140deg,#203b3f,#242f39)}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.field-grid button{min-height:48px}.fieldfact{border-bottom:1px solid #496065;padding:10px 0}.fieldfact b{display:block;margin-bottom:5px}.fieldhero{border-radius:20px;padding:18px;background:linear-gradient(120deg,#214a48,#554c30);margin:12px 0}.fieldhero h1{font-size:32px}.fieldmini{border:1px solid #496065;border-radius:10px;padding:8px;margin:8px 0}</style></head><body><main id="root"></main><nav class="nav" id="nav"></nav><input type="file" id="import" accept="application/json" hidden><input type="file" id="localAudio" accept="audio/*" hidden><script>/*ENGINE*/</script><script>/*CORE*/</script><script>/*STORY*/</script><script>/*GARDEN*/</script><script>/*HOME*/</script><script>/*FAMILIAR*/</script><script>/*LIVINGGOAL*/</script><script>/*NEXUS*/</script><script>/*IDGAF*/</script><script>/*EXPEDITION*/</script><script>/*HARVEST*/</script><script>window.LOCAL_TAKES=/*TAKES*/;</script><input type="file" id="treasurePhoto" accept="image/*" hidden><script>/*TREASURE*/</script><script>/*SPARK*/</script><script>/*FIELD-DONORS*/</script><script>/*FIELD*/</script><script>/*LIBRARIAN*/</script><script>window.LIBRARY_SHELF=/*LIBRARY-SHELF*/;</script><script>/*TREASURY-NATIVE*/</script><script>/*LIVING-TREASURY*/</script><script>/*SEASON*/</script>
++.chestHero{background:linear-gradient(140deg,#59432d,#283d36);border:1px solid #aa8856;border-radius:22px;padding:20px;color:var(--ink);margin:10px 0}.chestHero h1{font-size:33px}.treasurePic{width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#122325;margin:8px 0}.chest-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.chest-grid button{width:100%;text-align:left;min-height:52px}.chest-item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:7px 0}.chest-thumb{width:56px;height:56px;object-fit:cover;border-radius:9px}.chest-item span{overflow-wrap:anywhere}.chest-count{font-size:31px;font-weight:700;color:var(--gold)}.wrap{flex-wrap:wrap}.chest-list{max-height:none}.chest-item .small{font-size:12px}.draftPreview{white-space:pre-wrap;overflow-wrap:anywhere}.chestHero .small{color:#eeddba}.spark{border:1px solid #dcbd7d;background:linear-gradient(135deg,#304d42,#32342a)}.spark-count{font-size:26px;font-weight:700;color:var(--gold)}.spark-grid{display:grid;grid-template-columns:repeat(26,1fr);gap:3px;margin:12px 0}.spark-grid i{aspect-ratio:1;border-radius:2px;background:#8d998243}.spark-grid i.marked{background:var(--gold)}.fielddoor{border:1px solid #789f98;background:linear-gradient(140deg,#203b3f,#242f39)}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.field-grid button{min-height:48px}.fieldfact{border-bottom:1px solid #496065;padding:10px 0}.fieldfact b{display:block;margin-bottom:5px}.fieldhero{border-radius:20px;padding:18px;background:linear-gradient(120deg,#214a48,#554c30);margin:12px 0}.fieldhero h1{font-size:32px}.fieldmini{border:1px solid #496065;border-radius:10px;padding:8px;margin:8px 0}</style></head><body><main id="root"></main><nav class="nav" id="nav"></nav><input type="file" id="import" accept="application/json" hidden><input type="file" id="localAudio" accept="audio/*" hidden><script>/*ENGINE*/</script><script>/*CORE*/</script><script>/*STORY*/</script><script>/*GARDEN*/</script><script>/*HOME*/</script><script>/*FAMILIAR*/</script><script>/*LIVINGGOAL*/</script><script>/*NEXUS*/</script><script>/*IDGAF*/</script><script>/*EXPEDITION*/</script><script>/*HARVEST*/</script><script>window.LOCAL_TAKES=/*TAKES*/;</script><input type="file" id="treasurePhoto" accept="image/*" hidden><script>/*TREASURE*/</script><script>/*SPARK*/</script><script>/*FIELD-DONORS*/</script><script>/*FIELD*/</script><script>/*LIBRARIAN*/</script><script>window.LIBRARY_SHELF=/*LIBRARY-SHELF*/;</script><script>/*TREASURY-NATIVE*/</script><script>/*LIVING-TREASURY*/</script><script>/*SEASON*/</script><script>/*HARBOR*/</script>
+ <script>/*UI*/</script></body></html>
+--- a/src/home-ui.js
++++ b/src/home-ui.js
+@@ -19,3 +19,3 @@
+ const panels=[el('div',{class:'hud'},cap('RECLAMATION / DAWN'),el('span',{class:'status'},open?'PASSAGE OPEN':'DAWN PASSAGE')),el('section',{class:'hero'},el('div',{},cap('A new day · your world'),el('h1',{},open?'The world is open.':'Good morning, traveler.'),p(open?'Take the day somewhere worth going.':'First, make the living world a little more ready.'))),
+-firstSpark(),seasonDoor(),card(cap('JUBILEE · CIRCULATION'),title('What can flow today?'),p('Actual offers, needs, and independent stewardship.'),btn('Open Living Treasury',()=>go('treasury'),'gold full')),card(cap('PIRATE UNIVERSITY'),title('Did we already build that?'),p('Ask the Librarian for a source-bound lead, before asking another intelligence.'),btn('Open the Librarian',()=>go('librarian'),'gold full')),card(cap('FIELD OF POSSIBILITY'),title('What can happen where you are?'),p(D.context(field).place&&!D.context(field).stale?D.context(field).place+' · '+D.openings(field,FieldPlanner.solve).filter(a=>a.state==='READY_PROPOSAL').length+' reachable proposals':'Tell CARP-9 where you are and what you actually have. No GPS, no assumptions.'),btn('✿ Open the Field of Possibility',()=>go('field'),'gold full')),card(row(title('Speak to CARP-9'),el('span',{class:'tag'},'local journal')),p('Say what happened. Your book grows from real actions.','small'),el('form',{class:'talk',onsubmit:e=>{e.preventDefault();try{say($('#speech').value)}catch(err){notice=err.message;render()}}},el('input',{id:'speech',placeholder:'I drank water…',value:voiceText,maxlength:500,'aria-label':'Tell CARP-9 what happened'}),el('button',{class:'gold',type:'submit'},'Tell')),el('div',{class:'notice',role:'status'},notice),native?row(btn('🎙 Speak offline',()=>{voiceTarget='dawn';safeNative(()=>AndroidHome.listen())},'gold chip'),btn(recording?'Stop recording':'Keep WAV for Pocket Scribe',()=>safeNative(()=>recording?AndroidHome.stopRecording():AndroidHome.record()),'chip')):p('Native microphone is available in the APK.','small'),recordAvailable?row(btn('Save recorded WAV',()=>safeNative(()=>AndroidHome.saveRecord()),'chip'),btn('Discard recording',()=>{safeNative(()=>AndroidHome.discardRecord());recordAvailable=false;render()},'chip')):null,p(voiceState,'small'),reply?card(cap('CARP-9 / '+reply.actor),p(reply.text),row(btn('Hear the acting take',playReply,'chip'),native?btn('Read this reply aloud',()=>safeNative(()=>AndroidHome.speak(reply.text)),'chip'):null)):null,row(btn(f.speak?'Voice replies on':'Voice replies off',()=>update(()=>f={...f,speak:!f.speak}),'chip'),btn('Actor: '+f.actor,()=>update(()=>f={...f,actor:f.actor==='mara'?'ivo':'mara'}),'chip'))),
++firstSpark(),seasonDoor(),harborDoor(),card(cap('JUBILEE · CIRCULATION'),title('What can flow today?'),p('Actual offers, needs, and independent stewardship.'),btn('Open Living Treasury',()=>go('treasury'),'gold full')),card(cap('PIRATE UNIVERSITY'),title('Did we already build that?'),p('Ask the Librarian for a source-bound lead, before asking another intelligence.'),btn('Open the Librarian',()=>go('librarian'),'gold full')),card(cap('FIELD OF POSSIBILITY'),title('What can happen where you are?'),p(D.context(field).place&&!D.context(field).stale?D.context(field).place+' · '+D.openings(field,FieldPlanner.solve).filter(a=>a.state==='READY_PROPOSAL').length+' reachable proposals':'Tell CARP-9 where you are and what you actually have. No GPS, no assumptions.'),btn('✿ Open the Field of Possibility',()=>go('field'),'gold full')),card(row(title('Speak to CARP-9'),el('span',{class:'tag'},'local journal')),p('Say what happened. Your book grows from real actions.','small'),el('form',{class:'talk',onsubmit:e=>{e.preventDefault();try{say($('#speech').value)}catch(err){notice=err.message;render()}}},el('input',{id:'speech',placeholder:'I drank water…',value:voiceText,maxlength:500,'aria-label':'Tell CARP-9 what happened'}),el('button',{class:'gold',type:'submit'},'Tell')),el('div',{class:'notice',role:'status'},notice),native?row(btn('🎙 Speak offline',()=>{voiceTarget='dawn';safeNative(()=>AndroidHome.listen())},'gold chip'),btn(recording?'Stop recording':'Keep WAV for Pocket Scribe',()=>safeNative(()=>recording?AndroidHome.stopRecording():AndroidHome.record()),'chip')):p('Native microphone is available in the APK.','small'),recordAvailable?row(btn('Save recorded WAV',()=>safeNative(()=>AndroidHome.saveRecord()),'chip'),btn('Discard recording',()=>{safeNative(()=>AndroidHome.discardRecord());recordAvailable=false;render()},'chip')):null,p(voiceState,'small'),reply?card(cap('CARP-9 / '+reply.actor),p(reply.text),row(btn('Hear the acting take',playReply,'chip'),native?btn('Read this reply aloud',()=>safeNative(()=>AndroidHome.speak(reply.text)),'chip'):null)):null,row(btn(f.speak?'Voice replies on':'Voice replies off',()=>update(()=>f={...f,speak:!f.speak}),'chip'),btn('Actor: '+f.actor,()=>update(()=>f={...f,actor:f.actor==='mara'?'ivo':'mara'}),'chip'))),
+ card(row(title('The Dawn Gate'),el('span',{class:'tag'},x.completed+'/3')),el('div',{class:'progress'},Array.from({length:3},(_,i)=>el('i',{class:x.done[i]?'on':''}))),p(open?'The door is open. You can still do the morning actions.':'Choose your pace: three small real-world acts.','small'),
+@@ -191,3 +191,3 @@
+ async function receiveSeason(parcel){try{commitSeason(await Y.receive(season,parcel,seasonWorld));view='season';notice='Traveling fruit received for local review; no authority or completion inherited.';render()}catch(e){notice='Import refused: '+e.message;render()}}
+-async function giveFruit(id,f){try{const label=prompt('Generalized title (leave private details out)');if(label===null)return;const method=prompt('The reusable method, in your own words. No private facts.');if(method===null)return;const check=prompt('How can another person test whether this helps?');if(check===null)return;const parcel=await Y.pack(season,n,b,h,id,f.id,label,method,check);exportText('traveling-fruit.json',JSON.stringify(parcel,null,2));notice='Clean method exported for independent local review. No private receipt or other ledger included.';render()}catch(e){notice=e.message;render()}}
++async function giveFruit(id,f,toHarbor=false){try{const label=prompt('Generalized title (leave private details out)');if(label===null)return;const method=prompt('The reusable method, in your own words. No private facts.');if(method===null)return;const check=prompt('How can another person test whether this helps?');if(check===null)return;const parcel=await Y.pack(season,n,b,h,id,f.id,label,method,check);if(toHarbor){harborDraft=parcel;restoreHarbor();go('harbor');return}exportText('traveling-fruit.json',JSON.stringify(parcel,null,2));notice='Clean method exported for independent local review. No private receipt or other ledger included.';render()}catch(e){notice=e.message;render()}}
+ function seasonView(){
+@@ -200,4 +200,4 @@
+  out.push(card(cap('QUESTS · NATIVE GUILD'),...w.quests.map(l=>l.goal?card(title(l.goal.workspace.goal),p(l.goal.workspace.tasks.map(t=>t.status+' · '+t.title).join(' | '),'small'),btn('Continue this quest',()=>update(()=>{n=N.select(n,l.id);view='quest'}),'full')):p('Linked goal missing. Restore the matching book.','small')),!w.quests.length?p('Nothing selected. A proposal is not an obligation.','small'):null));
+- out.push(card(cap('FRUIT · WHAT REMAINS'),p('These are exact native task completions reported by you. A self-report does not prove a recipient was helped. '+done.filter(e=>e.feedback?.result==='helpful').length+' helpful recipient responses reported; not independently verified.'),...done.map(e=>card(title('Receipt #'+e.seq),p(e.note||'Reported task completion'),e.feedback?card(cap('RECIPIENT RESPONSE · OWNER RECORDED'),p(e.feedback.result+': '+e.feedback.note),p(e.feedback.ref,'small')):btn('Record actual recipient response',()=>{const result=prompt('Actual response: helpful, partial, not-helpful, declined, or unresolved');if(result===null)return;const note=prompt('What did the recipient actually say or confirm?');if(note===null)return;const ref=prompt('Reference to their response (message or date/source)');if(ref===null)return;commitSeason(Y.feedback(season,n,b,h,w.id,e.seq,result,note,ref));render()},'full'),btn('Keep what this left behind',()=>{let label=prompt('What remains?');if(label===null)return;let method=prompt('How does it make future life easier?');if(method===null)return;update(()=>h=Y.harvest(season,n,b,h,w.id,e.seq,'method',label,method),'Actual owner-reported fruit kept in Harvest.')},'full'),...e.fruits.map(f=>card(title(f.label),p(f.body),p(f.status,'small'),f.status==='HELD_OWNER_REPORT'?row(btn('Plant a reuse quest',()=>update(()=>{b=M.seed(h,b,f.id);view='world'},'A native reusable encounter was planted.'),'chip'),btn('Pack for another world',()=>giveFruit(w.id,f),'chip')):null)))),!done.length?p('No reported task completions in this world yet.','small'):null));
+- out.push(card(cap('TRAVELING FRUIT · FREE INHERITANCE'),p('Receive one clean method, inspect and choose whether to keep it. Never inherits another world’s resources, agreements or achievements.'),btn('Receive a traveling fruit',()=>native?safeNative(()=>AndroidHome.importBook()):$('#import').click(),'full'),...w.received.map(r=>card(cap(r.state),title(r.parcel.body.title),p(r.parcel.body.method),p('Try: '+r.parcel.body.check,'small'),r.state==='REVIEW'?row(btn('Keep voluntarily',()=>{commitSeason(Y.disposition(season,r.parcel.digest,'KEPT'));render()},'chip'),btn('Decline',()=>{commitSeason(Y.disposition(season,r.parcel.digest,'DECLINED'));render()},'chip')):r.state==='KEPT'?btn('Try or teach this here',()=>{let v=Y.inherit(season,n,r.parcel.digest,E.day());commitSeason(v.season);update(()=>{n=v.nexus;view='quest'},'New local proposal only. Test in your own conditions.')},'full'):null))));
++ out.push(card(cap('FRUIT · WHAT REMAINS'),p('These are exact native task completions reported by you. A self-report does not prove a recipient was helped. '+done.filter(e=>e.feedback?.result==='helpful').length+' helpful recipient responses reported; not independently verified.'),...done.map(e=>card(title('Receipt #'+e.seq),p(e.note||'Reported task completion'),e.feedback?card(cap('RECIPIENT RESPONSE · OWNER RECORDED'),p(e.feedback.result+': '+e.feedback.note),p(e.feedback.ref,'small')):btn('Record actual recipient response',()=>{const result=prompt('Actual response: helpful, partial, not-helpful, declined, or unresolved');if(result===null)return;const note=prompt('What did the recipient actually say or confirm?');if(note===null)return;const ref=prompt('Reference to their response (message or date/source)');if(ref===null)return;commitSeason(Y.feedback(season,n,b,h,w.id,e.seq,result,note,ref));render()},'full'),btn('Keep what this left behind',()=>{let label=prompt('What remains?');if(label===null)return;let method=prompt('How does it make future life easier?');if(method===null)return;update(()=>h=Y.harvest(season,n,b,h,w.id,e.seq,'method',label,method),'Actual owner-reported fruit kept in Harvest.')},'full'),...e.fruits.map(f=>card(title(f.label),p(f.body),p(f.status,'small'),f.status==='HELD_OWNER_REPORT'?row(btn('Plant a reuse quest',()=>update(()=>{b=M.seed(h,b,f.id);view='world'},'A native reusable encounter was planted.'),'chip'),btn('Pack for another world',()=>giveFruit(w.id,f),'chip'),btn('Offer in Harbor',()=>giveFruit(w.id,f,true),'chip')):null)))),!done.length?p('No reported task completions in this world yet.','small'):null));
++ out.push(card(cap('TRAVELING FRUIT · FREE INHERITANCE'),p('Receive one clean method, inspect and choose whether to keep it. Never inherits another world’s resources, agreements or achievements.'),btn('Enter the Harbor',()=>{restoreHarbor();go('harbor')},'gold full'),btn('Receive a traveling fruit',()=>native?safeNative(()=>AndroidHome.importBook()):$('#import').click(),'full'),...w.received.map(r=>card(cap(r.state),title(r.parcel.body.title),p(r.parcel.body.method),p('Try: '+r.parcel.body.check,'small'),r.state==='REVIEW'?row(btn('Keep voluntarily',()=>{commitSeason(Y.disposition(season,r.parcel.digest,'KEPT'));render()},'chip'),btn('Decline',()=>{commitSeason(Y.disposition(season,r.parcel.digest,'DECLINED'));render()},'chip')):r.state==='KEPT'?btn('Try or teach this here',()=>{let v=Y.inherit(season,n,r.parcel.digest,E.day());commitSeason(v.season);update(()=>{n=v.nexus;view='quest'},'New local proposal only. Test in your own conditions.')},'full'):null))));
+  out.push(card(cap('PRIVATE PORTABLE NOTEBOOK'),btn('Export Living World notebook',()=>exportText('living-world.json',JSON.stringify(season,null,2)),'full'),btn('Open full book / backup',()=>go('world'),'full'),p('The full Home backup includes the five notebooks, quests and reports. The traveling fruit contains only the method you explicitly write.','small')));
+@@ -206,3 +206,4 @@
+ 
+-function render(){let r=$('#root');r.replaceChildren(...(view==='dawn'?gate():view==='inventory'?inventory():view==='apps'?apps():view==='music'?music():view==='quest'?quest():view==='harvest'?harvest():view==='treasure'?treasureView():view==='field'?fieldView():view==='librarian'?librarianView():view==='treasury'?treasuryView():view==='season'?seasonView():world()));if(view!=='dawn'&&notice)r.append(p(notice,'notice'));$('#nav').replaceChildren(...[['dawn','☀ Dawn'],['inventory','◇ Inventory'],['quest','✿ Quest'],['music','♫ Music'],['apps','⊞ Apps']].map(([v,k])=>btn(k,()=>go(v),view===v?'selected':'')))}
++/*HARBOR-UI*/
++function render(){let r=$('#root');r.replaceChildren(...(view==='dawn'?gate():view==='inventory'?inventory():view==='apps'?apps():view==='music'?music():view==='quest'?quest():view==='harvest'?harvest():view==='treasure'?treasureView():view==='field'?fieldView():view==='librarian'?librarianView():view==='treasury'?treasuryView():view==='season'?seasonView():view==='harbor'?harborView():world()));if(view!=='dawn'&&notice)r.append(p(notice,'notice'));$('#nav').replaceChildren(...[['dawn','☀ Dawn'],['inventory','◇ Inventory'],['quest','✿ Quest'],['music','♫ Music'],['apps','⊞ Apps']].map(([v,k])=>btn(k,()=>go(v),view===v?'selected':'')))}
+ window.addEventListener('pageshow',()=>{load();render()});window.addEventListener('focus',()=>{s=H.settle(b,s);save();render()});load();render();loadLibrary();
+--- a/src/dom-test.cjs
++++ b/src/dom-test.cjs
+@@ -43 +43,18 @@
+ test('Living World clean import, old transfer preserves notes, corrupt backup refused',()=>{let a=boot({},true);note(a.w,'World: waseca: check the pantry');let x=a.w.localStorage.getItem('reclamation.living-world/v1');const old={schema:'reclamation-home-transfer/v1',book:JSON.parse(a.w.localStorage.getItem('reclamation.tomorrow.v1')),home:JSON.parse(a.w.localStorage.getItem('reclamation.home/v1'))};a.w.acceptNativeImport(JSON.stringify(old));assert.equal(a.w.localStorage.getItem('reclamation.living-world/v1'),x);let b=boot({},true);b.w.acceptNativeImport(x);assert.equal(b.w.localStorage.getItem('reclamation.living-world/v1'),x);let bad=JSON.parse(x);bad.links[0].world='invalid';b.w.acceptNativeImport(JSON.stringify(bad));assert.equal(b.w.localStorage.getItem('reclamation.living-world/v1'),x);assert.equal(a.errors.length,0);assert.equal(b.errors.length,0);a.d.window.close();b.d.window.close()});
++test('Harbor door is local until user requests login; kept parcel becomes a local review',async()=>{
++ let a=boot({},true);let {w,doc}=a;let req=[],seen=[];
++ let actor='11111111-1111-4111-8111-111111111111',source='22222222-2222-4222-8222-222222222222',dest='33333333-3333-4333-8333-333333333333',gate='44444444-4444-4444-8444-444444444444',id='55555555-5555-4555-8555-555555555555';
++ let body={title:'Test method',method:'Compare two inputs.',check:'Check output.',origin:'waseca',kind:'method',authority:'NONE',status:'OWNER_REPORTED_METHOD'},canonical=w.IDGAF.canonical(body),digest='sha256:'+require('node:crypto').createHash('sha256').update(canonical).digest('hex'),kept=false;
++ w.AndroidHome.harborAction=(rid,op,json)=>{req.push(op);let data=JSON.parse(json),v=null;switch(op){
++ case 'otp': assert.equal(data.email,'test@example.com');v={requested:true};break;
++ case 'signin':assert.equal(data.otp,'123456');v={actor};break;
++ case 'refresh':v={actor,rooms:[{id:dest,name:'Recipient room',created_by:actor}],gates:[{id:gate,source_room:source,destination_room:dest,revoked_at:null}],parcels:[{id,gate_id:gate,body_text:canonical,digest,seq:1}],decisions:kept?[{parcel_id:id,decision:'KEPT'}]:[]};break;
++ case 'decide':assert.equal(data.parcel,id);assert.equal(data.choice,'KEPT');kept=true;v='KEPT';break;
++ default:throw Error(op)
++ }queueMicrotask(()=>w.harborResponse(rid,JSON.stringify({ok:true,data:v})))};
++ const tick=()=>new Promise(r=>setTimeout(r,75));
++ button(w,'Enter the Harbor');assert.deepEqual(req,[]);doc.querySelector('#harbor-email').value='test@example.com';button(w,'Send me a sign-in code');await tick();doc.querySelector('#harbor-otp').value='123456';button(w,'Enter the Harbor');await tick();assert.deepEqual(req,['otp','signin','refresh']);assert.match(doc.body.textContent,/Test method/);
++ button(w,'Keep this offered method');await tick();assert.deepEqual(req,['otp','signin','refresh','decide','refresh']);assert.equal(JSON.parse(w.localStorage.getItem('reclamation.living-world/v1')||'{"received":[]}').received.length,0);
++ doc.querySelector('#harbor-local-'+id).value='mirage';button(w,'Bring kept method home');await tick();
++ let s=JSON.parse(w.localStorage.getItem('reclamation.living-world/v1'));assert.equal(s.received[0].world,'mirage');assert.equal(s.received[0].state,'REVIEW');assert.equal(a.errors.length,0);assert.equal(Object.values(storage(w)).some(v=>v.includes('123456')),false);a.d.window.close();
++});
+--- /dev/null
++++ b/android/java/org/staticcollective/reclamation/HarborOrgan.java
+@@ -0,0 +1,81 @@
++package org.staticcollective.reclamation;
++import java.net.*;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++import java.util.concurrent.*;
++import javax.net.ssl.HttpsURLConnection;
++import org.json.*;
++
++/** In-memory authenticated adapter. Fixed host, no owner keys, no generic URL or query. */
++final class HarborOrgan {
++ static final String AUTH="https://YOUR-NEON-AUTH-HOST/harbor/auth";
++ static final String DATA="https://YOUR-NEON-DATA-HOST/harbor/rest/v1";
++ static final String ORIGIN="http://localhost:8765";
++ interface Done{void result(String result);}
++ final ExecutorService worker=Executors.newSingleThreadExecutor();
++ final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ORIGINAL_SERVER);
++ String jwt="",actor="";
++ volatile boolean closed=false;
++ static final int LIMIT=1500000;
++ void call(String op,String json,Done done){if(closed)return;try{worker.submit(()->{JSONObject result=new JSONObject();try{Object v=perform(op,new JSONObject(json));result.put("ok",true).put("data",v==null?JSONObject.NULL:v);}catch(Exception e){try{result.put("ok",false).put("message",e instanceof Refusal?e.getMessage():"Harbor unavailable. Local Home remains usable.");if(e instanceof Refusal)result.put("code",((Refusal)e).code);}catch(Exception ignored){}}if(!closed)done.result(result.toString());});}catch(RejectedExecutionException ignored){}}
++ void close(){closed=true;worker.shutdownNow();jwt="";actor="";cookies.getCookieStore().removeAll();}
++ static class Refusal extends IOException{String code;Refusal(String message,String code){super(message);this.code=code;}}
++ static JSONObject args(Object... a)throws JSONException{JSONObject o=new JSONObject();for(int i=0;i<a.length;i+=2)o.put((String)a[i],a[i+1]);return o;}
++ static String text(JSONObject j,String key,int max)throws Exception{String r=j.optString(key,"");if(r.isEmpty()||r.length()>max)throw new Refusal("Invalid "+key,"INPUT");return r;}
++ static String uuid(JSONObject j,String k)throws Exception{String r=text(j,k,36);if(!r.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))throw new Refusal("Invalid room or route ID","INPUT");return r;}
++ static String email(JSONObject j)throws Exception{String v=text(j,"email",254);if(!v.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))throw new Refusal("Enter your enrolled email","INPUT");return v;}
++ static final class Response{Object data;String token;Response(Object d,String t){data=d;token=t;}}
++ Response req(boolean auth,String path,String method,JSONObject data,String profile,boolean minimal)throws Exception{
++   if(closed)throw new IOException("closed");String base=auth?AUTH:DATA;
++   URL url=new URL(base+path);URI uri=url.toURI();HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
++   c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestMethod(method);
++   c.setRequestProperty("Origin",ORIGIN);c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json");
++   if(auth){for(Map.Entry<String,List<String>> e:cookies.get(uri,Collections.emptyMap()).entrySet())for(String v:e.getValue())c.addRequestProperty(e.getKey(),v);}
++   else {if(jwt.isEmpty())throw new Refusal("Sign in first","AUTH");c.setRequestProperty("Authorization","Bearer "+jwt);c.setRequestProperty("Accept-Profile",profile);c.setRequestProperty("Content-Profile",profile);c.setRequestProperty("Prefer",minimal?"return=minimal":"return=representation");}
++   try{if(data!=null){byte[] bytes=data.toString().getBytes(StandardCharsets.UTF_8);if(bytes.length>18000)throw new Refusal("Request too large","INPUT");c.setDoOutput(true);try(OutputStream out=c.getOutputStream()){out.write(bytes);}}
++    int status=c.getResponseCode();if(auth)cookies.put(uri,c.getHeaderFields());
++    InputStream in=status<400?c.getInputStream():c.getErrorStream();String raw="";if(in!=null)try(InputStream stream=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=stream.read(buf))!=-1){if(out.size()+n>LIMIT)throw new IOException("size");out.write(buf,0,n);}raw=out.toString("UTF-8");}
++    Object v=raw.isEmpty()?JSONObject.NULL:new JSONTokener(raw).nextValue();
++    if(status<200||status>=300){String code=v instanceof JSONObject?((JSONObject)v).optString("code",String.valueOf(status)):String.valueOf(status);throw new Refusal("Harbor refused this request ("+status+").",code);}
++    return new Response(v,c.getHeaderField("Set-Auth-Jwt"));
++   }finally{c.disconnect();}
++ }
++ Object get(String profile,String path)throws Exception{return req(false,path,"GET",null,profile,false).data;}
++ Object rpc(String profile,String path,JSONObject data)throws Exception{return req(false,"/rpc/"+path,"POST",data,profile,false).data;}
++ void clear(){jwt="";actor="";cookies.getCookieStore().removeAll();}
++ Object perform(String op,JSONObject j)throws Exception{
++  switch(op){
++   case "otp": clear();req(true,"/email-otp/send-verification-otp","POST",args("email",email(j),"type","sign-in"),"",false);return args("requested",true);
++   case "signin":{String e=email(j),otp=text(j,"otp",8);if(!otp.matches("[0-9]{6,8}"))throw new Refusal("Enter the verification code","INPUT");
++    try{req(true,"/sign-in/email-otp","POST",args("email",e,"otp",otp),"",false);Response sr=req(true,"/get-session","GET",null,"",false);
++     if(!(sr.data instanceof JSONObject))throw new Refusal("Verified session required","AUTH");
++     JSONObject user=((JSONObject)sr.data).optJSONObject("user");if(user==null||!user.optBoolean("emailVerified"))throw new Refusal("Verify this account first","AUTH");
++     actor=uuid(user,"id");jwt=sr.token==null?"":sr.token;if(jwt.isEmpty()){Object v=req(true,"/token","GET",null,"",false).data;if(v instanceof JSONObject)jwt=((JSONObject)v).optString("token","");}if(jwt.isEmpty())throw new Refusal("No provider token","AUTH");
++     String[] parts=jwt.split("\\.");if(parts.length!=3)throw new Refusal("Invalid provider token","IDENTITY");
++     JSONObject claims=new JSONObject(new String(android.util.Base64.decode(parts[1],android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP),StandardCharsets.UTF_8));if(!actor.equals(claims.optString("sub")))throw new Refusal("Provider session subject mismatch","IDENTITY");
++     Object db=JSONObject.NULL;for(int attempt=0;attempt<5;attempt++){db=rpc("living_world","actor",args());if(db!=JSONObject.NULL&&db!=null)break;if(attempt<4)Thread.sleep(1000);}
++     if(!actor.equals(db))throw new Refusal("Database identity not yet verified. Sign in again shortly.","IDENTITY");
++     return args("actor",actor);
++    }catch(Exception ex){try{req(true,"/sign-out","POST",args(),"",false);}catch(Exception ignored){}clear();throw ex;}}
++   case "signout":try{req(true,"/sign-out","POST",args(),"",false);}finally{clear();}return args("signedOut",true);
++   case "status":return args("actor",actor);
++   case "refresh":{if(actor.isEmpty()||!actor.equals(rpc("living_world","actor",args())))throw new Refusal("Sign in again","AUTH");
++    return args("actor",actor,"rooms",get("public","/rooms?select=id,name,community_id,created_by&order=name&limit=100"),
++    "gates",get("living_world","/gates?select=id,source_room,destination_room,revoked_at&order=opened_at.desc&limit=100"),
++    "parcels",get("living_world","/parcels?select=id,gate_id,body_text,digest,seq&order=seq.desc&limit=100"),
++    "decisions",get("living_world","/decisions?select=parcel_id,decision&order=decided_at.desc&limit=100"));}
++   case "create_room":{String name=text(j,"name",100).trim(),cid=uuid(j,"community");if(name.length()<2)throw new Refusal("Choose a room name","INPUT");if(actor.isEmpty())throw new Refusal("Sign in first","AUTH");
++     req(false,"/communities","POST",args("id",cid,"name",name,"created_by",actor),"public",true);
++     return rpc("public","create_fellowship_room",args("p_community",cid,"p_name",name));}
++   case "invite":return rpc("public","issue_room_invite",args("p_room",uuid(j,"room"),"p_role","viewer","p_target_email",email(j)));
++   case "redeem":{String token=text(j,"token",64);if(!token.matches("[0-9a-f]{64}"))throw new Refusal("Invalid invitation","INPUT");return rpc("public","redeem_room_invite",args("p_token",token));}
++   case "open":return rpc("living_world","open_gate",args("src",uuid(j,"source"),"dst",uuid(j,"destination")));
++   case "revoke":return rpc("living_world","revoke_gate",args("g",uuid(j,"gate")));
++   case "send":{String digest=text(j,"digest",71);if(!digest.matches("sha256:[0-9a-f]{64}"))throw new Refusal("Invalid digest","INPUT");
++    return rpc("living_world","send_fruit",args("g",uuid(j,"gate"),"request_nonce",uuid(j,"nonce"),"expected_digest",digest,"canonical_body",text(j,"body",10000)));}
++   case "decide":{String choice=text(j,"choice",8);if(!choice.equals("KEPT")&&!choice.equals("DECLINED"))throw new Refusal("Invalid decision","INPUT");return rpc("living_world","decide_fruit",args("p",uuid(j,"parcel"),"choice",choice));}
++   default:throw new Refusal("Unsupported Harbor operation","INPUT");
++  }
++ }
++}
+--- /dev/null
++++ b/src/harbor.js
+@@ -0,0 +1,21 @@
++/* HARBOR 014: consented client operations and portable fruit outbox. */
++(function(root){'use strict';
++const Y=typeof module==='object'&&module.exports?require('./season'):root.Season;
++const M=typeof module==='object'&&module.exports?require('./harvest'):root.Harvest;
++const I=typeof module==='object'&&module.exports?require('../donors/first-campfire/idgaf.js'):root.IDGAF;
++const KEY='reclamation.harbor-outbox/v1',uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
++const exact=(o,k)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===k.length&&k.every(x=>Object.hasOwn(o,x));
++const need=(v,m)=>{if(!v)throw Error(m)};
++function newUUID(){if(root.crypto?.randomUUID)return root.crypto.randomUUID();let a=root.crypto.getRandomValues(new Uint8Array(16));a[6]=a[6]&15|64;a[8]=a[8]&63|128;let h=Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
++function shape(p){Y.valid({...Y.fresh(),received:[{world:"waseca",parcel:p,state:"REVIEW"}]});return p}
++function fresh(){return {schema:KEY,entries:[]}}
++function valid(o){need(exact(o,['schema','entries'])&&o.schema===KEY&&Array.isArray(o.entries)&&o.entries.length<=100,'Invalid Harbor outbox');let seen=new Set();for(let e of o.entries){need(exact(e,['owner','gate','nonce','parcel','state','remote'])&&uuid(e.owner)&&uuid(e.gate)&&uuid(e.nonce)&&!seen.has(e.nonce)&&['PENDING','SENT'].includes(e.state)&&((e.state==='PENDING'&&e.remote===null)||(e.state==='SENT'&&uuid(e.remote))),'Invalid pending method');shape(e.parcel);seen.add(e.nonce)}return o}
++async function enqueue(o,owner,gate,parcel,nonce=newUUID()){valid(o);need(uuid(owner)&&uuid(gate)&&uuid(nonce),'Select your session and an open gate');shape(parcel);need(await M.hash(parcel.body)===parcel.digest,'Fruit hash mismatch');let old=o.entries.find(e=>e.owner===owner&&e.gate===gate&&e.parcel.digest===parcel.digest);if(old)return {outbox:o,entry:old};let e={owner,gate,nonce,parcel:JSON.parse(JSON.stringify(parcel)),state:'PENDING',remote:null};return {outbox:valid({...o,entries:[...o.entries,e]}),entry:e}}
++async function payload(e,actor){need(e&&e.owner===actor&&e.state==='PENDING','Use the original signed-in sender');shape(e.parcel);need(await M.hash(e.parcel.body)===e.parcel.digest,'Outbox hash mismatch');return {gate:e.gate,nonce:e.nonce,digest:e.parcel.digest,body:I.canonical(e.parcel.body)}}
++function sent(o,nonce,id){valid(o);need(uuid(id)&&o.entries.some(e=>e.nonce===nonce&&e.state==='PENDING'),'Invalid returned parcel receipt');return valid({...o,entries:o.entries.map(e=>e.nonce===nonce?{...e,state:'SENT',remote:id}:e)})}
++async function parcel(row){need(row&&uuid(row.id)&&typeof row.body_text==='string'&&row.body_text.length<=10000,'Invalid Harbor row');const p={schema:Y.SEED,body:JSON.parse(row.body_text),digest:row.digest};shape(p);need(await M.hash(p.body)===p.digest,'Received method hash mismatch');need(I.canonical(p.body)===row.body_text,'Received method is not canonical');return p}
++function ownedRooms(s){return (s.rooms||[]).filter(r=>r.created_by===s.actor&&uuid(r.id))}
++function outbound(s){let own=new Set(ownedRooms(s).map(r=>r.id));return (s.gates||[]).filter(g=>own.has(g.source_room)&&!g.revoked_at)}
++function inbound(s,p){let own=new Set(ownedRooms(s).map(r=>r.id));let g=(s.gates||[]).find(g=>g.id===p.gate_id);return g&&own.has(g.destination_room)?g:null}
++const api={KEY,uuid,newUUID,fresh,valid,enqueue,payload,sent,parcel,ownedRooms,outbound,inbound};if(typeof module==='object'&&module.exports)module.exports=api;else root.Harbor=api;
++})(typeof globalThis==='undefined'?this:globalThis);
+--- /dev/null
++++ b/src/harbor-ui.inc
+@@ -0,0 +1,29 @@
++const B=Harbor;
++let harborActor='',harborState=null,harborDraft=null,harborBusy=false,harborNote='',harborEmail='',harborOtpSent=false,harborInvite='',harborSeq=0,harborPending=new Map(),harborOut=B.fresh(),harborOutOK=true;
++function restoreHarbor(){try{harborOut=B.valid(JSON.parse(localStorage.getItem(B.KEY)||'null')||B.fresh());harborOutOK=true}catch(e){harborOutOK=false;harborOut=B.fresh()}}
++function persistHarbor(next){if(!harborOutOK)throw Error('Restore the original Harbor outbox first.');localStorage.setItem(B.KEY,JSON.stringify(B.valid(next)));harborOut=next}
++function harborAvailable(){return native&&typeof AndroidHome.harborAction==='function'||(location.protocol==='http:'&&location.hostname==='localhost'&&location.port==='8765')}
++window.harborResponse=(id,value)=>{const p=harborPending.get(String(id));if(!p)return;harborPending.delete(String(id));clearTimeout(p.timer);try{p.ok(JSON.parse(value))}catch(e){p.fail(Error('Invalid Harbor response'))}};
++async function harborCall(op,data={}){let r;if(native&&typeof AndroidHome.harborAction==='function'){r=await new Promise((ok,fail)=>{let id=String(++harborSeq),timer=setTimeout(()=>{harborPending.delete(id);fail(Error('Request timed out. Refresh or retry the same method.'))},45000);harborPending.set(id,{ok,fail,timer});try{AndroidHome.harborAction(id,op,JSON.stringify(data))}catch(e){clearTimeout(timer);harborPending.delete(id);fail(e)}})}else if(harborAvailable()){let resp=await fetch('/_harbor',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,data}),credentials:'same-origin'});r=await resp.json()}else throw Error('Open the Android app or the local Harbor desk for online play.');
++ if(!r?.ok){let e=Error(r?.message||'Harbor is unavailable.');e.code=r?.code;throw e}return r.data}
++async function runHarbor(fn){if(harborBusy)return;harborBusy=true;harborNote='Working…';render();try{await fn()}catch(e){harborNote=e.message||'Harbor unavailable. Your local book is untouched.'}finally{harborBusy=false;render()}}
++async function refreshHarbor(){harborState=await harborCall('refresh');harborActor=harborState.actor;harborNote='Shared harbor refreshed. Only scopes the provider admits are shown.'}
++function harborDoor(){return card(cap('THE HARBOR · MULTIPLAYER'),title('Let your fruit travel'),p('Your private book stays here. The Harbor only exchanges the clean methods you choose.'),btn('Enter the Harbor',()=>{restoreHarbor();go('harbor')},'gold full'))}
++function harborButton(label,fn,c=''){return harborBusy?el('button',{class:c,disabled:'disabled'},label):btn(label,fn,c)}
++function harborSelect(id,items,empty){return el('select',{class:'field',id},el('option',{value:''},empty),...items.map(x=>el('option',{value:x.id},x.label)))}
++function harborRoomLabel(id){let r=(harborState?.rooms||[]).find(r=>r.id===id);return r?r.name:id.slice(0,8)+'…'}
++function harborView(){
++ let W=[card(cap('JUBILEE · HARBOR 014'),title('🌊 The Harbor'),p('An actual shared port. Your Dawn, Treasury, journals, and private quests are never synced.'),row(btn('Return to the Living World',()=>go('season'),'chip'),btn('Dawn',()=>go('dawn'),'chip')),harborNote?p(harborNote,'notice'):null)];
++ if(!harborAvailable()){W.push(card(title('Offline Home'),p('The personal game still works. For live play, open the Android build or run START-HARBOR-HOME on your computer.'),harborDraft?btn('Save the packed method',()=>exportText('traveling-fruit.json',JSON.stringify(harborDraft,null,2)),'full'):null));return W}
++ if(!harborActor){W.push(card(cap('INVITATION-ONLY PILOT'),title('Sign in to your world'),p('Use an already enrolled email. Requesting a code sends one email to that address. No automatic signup.'),el('input',{id:'harbor-email',class:'field',type:'email',placeholder:'Your enrolled email',maxlength:254},),harborButton('Send me a sign-in code',()=>{harborEmail=$('#harbor-email').value.trim();if(!harborEmail)return;runHarbor(async()=>{await harborCall('otp',{email:harborEmail});harborOtpSent=true;harborNote='Check the enrolled inbox for its code.'})},'gold full'),harborOtpSent?card(p('Code requested for your enrolled account.'),el('input',{id:'harbor-otp',class:'field',inputmode:'numeric',type:'password',autocomplete:'one-time-code',maxlength:8,placeholder:'Email verification code'}),harborButton('Enter the Harbor',()=>{const otp=$('#harbor-otp').value.trim();runHarbor(async()=>{const s=await harborCall('signin',{email:harborEmail,otp});harborActor=s.actor;harborOtpSent=false;harborEmail='';await refreshHarbor()})},'gold full')):null));return W}
++ const snap=harborState||{actor:harborActor,rooms:[],gates:[],parcels:[],decisions:[]},own=B.ownedRooms(snap),out=B.outbound(snap);
++ W.push(card(cap('SIGNED INTO THE PILOT'),p('Your session is held in memory; sign out when done.'),row(harborButton('Refresh the port',()=>runHarbor(refreshHarbor),'gold'),harborButton('Sign out',()=>runHarbor(async()=>{try{await harborCall('signout')}finally{harborActor='';harborState=null;harborDraft=null;harborInvite='';harborNote='Signed out locally.'}})))));
++ W.push(card(cap('YOUR SHARED ROOMS'),...snap.rooms.map(r=>card(title(r.name),p(r.created_by===harborActor?'You own this room':'You are a participant','small'),btn('Copy room address',()=>copyText(r.id),'chip'))),el('input',{id:'new-harbor-room',class:'field',maxlength:100,placeholder:'Name a shared room'}),harborButton('Create a room',()=>{let name=$('#new-harbor-room').value.trim();if(name.length<2)return;runHarbor(async()=>{await harborCall('create_room',{name,community:B.newUUID()});await refreshHarbor()})},'full')));
++ W.push(card(cap('INVITE A WILLING PERSON'),p('Create a private, email-bound invitation. Copy it and share it yourself only with the named recipient; this does not send any email.'),harborSelect('harbor-invite-room',own.map(r=>({id:r.id,label:r.name})),'Your room'),el('input',{id:'harbor-invite-email',class:'field',type:'email',placeholder:'Recipient enrolled email'}),harborButton('Create invitation',()=>{let room=$('#harbor-invite-room').value,email=$('#harbor-invite-email').value.trim();if(!room||!email)return;runHarbor(async()=>{harborInvite=await harborCall('invite',{room,email});harborNote='Invitation made; share the code privately with its recipient.'})},'full'),harborInvite?row(el('textarea',{class:'field',readonly:'readonly',rows:2},harborInvite),btn('Copy invitation',()=>copyText(harborInvite),'chip')):null,el('input',{id:'harbor-redeem',class:'field',placeholder:'Invitation code from another player',maxlength:64}),harborButton('Accept this invitation',()=>{let token=$('#harbor-redeem').value.trim();runHarbor(async()=>{await harborCall('redeem',{token});await refreshHarbor()})},'full')));
++ W.push(card(cap('OPEN A RECEIVING GATE'),p('Let a known source room offer you methods. Copy their room address, choose your receiving room. This grants no access to personal notes.'),el('input',{id:'harbor-source',class:'field',placeholder:'Source room address',maxlength:36}),harborSelect('harbor-destination',own.map(r=>({id:r.id,label:r.name})),'Your receiving room'),harborButton('Open this gate',()=>{let source=$('#harbor-source').value.trim(),destination=$('#harbor-destination').value;runHarbor(async()=>{await harborCall('open',{source,destination});await refreshHarbor()})},'gold full'),...snap.gates.map(g=>card(p(harborRoomLabel(g.source_room)+' → '+harborRoomLabel(g.destination_room)),p(g.revoked_at?'Closed':'Open','small'),!g.revoked_at&&own.some(r=>r.id===g.destination_room)?harborButton('Close this gate',()=>runHarbor(async()=>{await harborCall('revoke',{gate:g.id});await refreshHarbor()}),'chip'):null))));
++ W.push(card(cap('SEND A CLEAN FRUIT'),harborDraft?card(title(harborDraft.body.title),p(harborDraft.body.method),p('Try: '+harborDraft.body.check),harborSelect('harbor-out-gate',out.map(g=>({id:g.id,label:harborRoomLabel(g.source_room)+' → '+harborRoomLabel(g.destination_room)})),'Choose an open outgoing gate'),harborButton('Offer this exact method',()=>{let gate=$('#harbor-out-gate').value;if(!gate)return;runHarbor(async()=>{let q=await B.enqueue(harborOut,harborActor,gate,harborDraft);persistHarbor(q.outbox);if(q.entry.state==='SENT'){harborNote='Already offered.';return}await sendHarborPending(q.entry);harborDraft=null})},'gold full'),btn('Save as a file instead',()=>exportText('traveling-fruit.json',JSON.stringify(harborDraft,null,2)),'chip')):p('Pack a fruit from an actual reported encounter in the Living World, then choose Harbor. Nothing is sent automatically.'),
++  ...harborOut.entries.filter(e=>e.owner===harborActor).map(e=>card(cap(e.state==='SENT'?'OFFERED · NOT ACCEPTED':'PENDING · EXACT RETRY'),title(e.parcel.body.title),p(e.state==='SENT'?'Recorded remote parcel; acceptance is separate.':'No confirmed remote receipt. Retry the identical nonce and body.'),e.state==='PENDING'?harborButton('Retry same offer',()=>runHarbor(()=>sendHarborPending(e)),'chip'):null)),!harborOutOK?p('Outbox could not be decoded; original kept untouched.','notice'):null,btn('Export my outbox',()=>exportText('harbor-outbox.json',JSON.stringify(harborOut,null,2)),'chip')));
++ W.push(card(cap('PARCELS · VOLUNTARY REVIEW'),p('Showing a bounded recent snapshot, not a complete event feed.'),...snap.parcels.map(r=>{let d=snap.decisions.find(x=>x.parcel_id===r.id),g=B.inbound(snap,r),body;try{body=JSON.parse(r.body_text)}catch(e){return p('Unreadable parcel; refused.')}return card(cap(d?.decision||'OFFERED'),title(String(body.title||'Method')),p(String(body.method||'')),p('Try: '+String(body.check||''),'small'),g&&!d?row(harborButton('Keep this offered method',()=>runHarbor(async()=>{await B.parcel(r);await harborCall('decide',{parcel:r.id,choice:'KEPT'});await refreshHarbor()}),'gold'),harborButton('Decline',()=>runHarbor(async()=>{await harborCall('decide',{parcel:r.id,choice:'DECLINED'});await refreshHarbor()}))):null,g&&d?.decision==='KEPT'?row(harborSelect('harbor-local-'+r.id,Y.worlds.map(w=>({id:w.id,label:w.title})),'Choose a local world'),harborButton('Bring kept method home',()=>{let world=$('#harbor-local-'+r.id).value;if(!world)return;runHarbor(async()=>{let parcel=await B.parcel(r);let next=await Y.receive(season,parcel,world);commitSeason(next);seasonWorld=world;go('season');notice='Clean method is ready for local review. No achievement was imported.';render()})},'gold')):null)}),!snap.parcels.length?p('No shared methods accessible yet.','small'):null));
++ return W
++}
++async function sendHarborPending(e){let payload=await B.payload(e,harborActor);let id=await harborCall('send',payload);persistHarbor(B.sent(harborOut,e.nonce,id));harborNote='Method offered. Wait for a voluntary recipient decision.';try{await refreshHarbor()}catch(e){harborNote='Offer receipt saved; refresh the shared port later.'}}
+--- /dev/null
++++ b/src/harbor-cross.mjs
+@@ -0,0 +1,27 @@
++// Fixture only: real PostgreSQL WASM, separate synthetic owners, native Home method.
++import {createRequire} from 'node:module';
++import {resolve} from 'node:path';
++import assert from 'node:assert/strict';
++import {pathToFileURL} from 'node:url';
++const req=createRequire(import.meta.url),B=req('./harbor'),Y=req('./season'),N=req('./nexus'),H=req('./home-core'),M=req('./harvest');
++const {boot,fixtureUser,room,open,actor,inbox,decide}=await import(pathToFileURL(resolve(process.argv[2]||'../living-world-012','db.mjs')));
++let db=await boot();
++try{
++ const a=await fixtureUser(db),z=await fixtureUser(db),o=await fixtureUser(db),ra=await room(db,a,'Source'),rz=await room(db,z,'Receiver'),g=await open(db,z,ra,rz);
++ const day='2027-01-01';
++ let s=Y.newQuest(Y.fresh(),N.fresh(),'waseca',null,day),n=N.accept(s.nexus,s.nexus.selected),b=H.book(null,day),h=M.fresh(),task=N.plan(n,day).picked[0];
++ let d=N.finish(b,n,n.selected,task.id,'SYNTHETIC: protected origin note',false,day);
++ let seq=Y.sources(s.season,d.state,d.book,h,'waseca')[0].seq;
++ h=Y.harvest(s.season,d.state,d.book,h,'waseca',seq,'method','Fixture','Original private body');
++ let f=await Y.pack(s.season,d.state,d.book,h,'waseca','fruit-1','Portable method','Compare two inputs','Check output');
++ let q=await B.enqueue(B.fresh(),a,g,f),frozen=B.valid(JSON.parse(JSON.stringify(q.outbox))),entry=frozen.entries[0];let payload=await B.payload(entry,a);
++ const dispatch=()=>actor(db,a,async tx=>(await tx.query('select living_world.send_fruit($1,$2,$3,$4) as id',[payload.gate,payload.nonce,payload.digest,payload.body])).rows[0].id);
++ let id=await dispatch();assert.equal(await dispatch(),id);frozen=B.sent(frozen,entry.nonce,id);assert.equal(frozen.entries[0].state,'SENT');
++ assert.equal((await inbox(db,o,rz)).length,0);let rows=await inbox(db,z,rz);assert.equal(rows.length,1);
++ await decide(db,z,id,'KEPT');
++ let row=(await inbox(db,z,rz))[0],returned=await B.parcel(row);assert.deepEqual(returned,f);
++ let copy=await Y.receive(Y.fresh(),returned,'mirage');assert.equal(copy.received[0].state,'REVIEW');copy=Y.disposition(copy,returned.digest,'KEPT');let inher=Y.inherit(copy,N.fresh(),returned.digest,day);
++ assert.equal(inher.nexus.goals[0].workspace.tasks.filter(t=>t.status==='done').length,0);
++ assert.ok(!JSON.stringify(returned).includes('protected origin note'));
++ console.log('PASS Home 014 outbox -> actual PostgreSQL fixture -> receiver -> independent Home local review and candidate quest. Exact retry returned one parcel.');
++}finally{await db.close()}
+--- /dev/null
++++ b/src/harbor.test.cjs
+@@ -0,0 +1,6 @@
++const test=require('node:test'),assert=require('node:assert/strict');const B=require('./harbor'),M=require('./harvest'),Y=require('./season'),I=require('../donors/first-campfire/idgaf');const {randomUUID}=require('node:crypto');
++const owner=randomUUID(),other=randomUUID(),gate=randomUUID(),nonce=randomUUID();
++async function fruit(){let body={title:'Fixture method',method:'Compare two inputs.',check:'Check output.',origin:'waseca',kind:'method',authority:'NONE',status:'OWNER_REPORTED_METHOD'};return {schema:Y.SEED,body,digest:await M.hash(body)}}
++test('outbox deliberately queues exact method; actor fence, replay and stable nonce',async()=>{let p=await fruit(),q=await B.enqueue(B.fresh(),owner,gate,p,nonce);assert.equal(q.entry.state,'PENDING');assert.equal(q.entry.nonce,nonce);assert.deepEqual(await B.payload(q.entry,owner),{gate,nonce,digest:p.digest,body:I.canonical(p.body)});await assert.rejects(B.payload(q.entry,other),/original signed-in sender/);let cold=B.valid(JSON.parse(JSON.stringify(q.outbox))),again=await B.enqueue(cold,owner,gate,p,randomUUID());assert.equal(again.entry.nonce,nonce);let v=B.sent(cold,nonce,randomUUID());assert.equal(v.entries[0].state,'SENT');await assert.rejects(B.payload(v.entries[0],owner),/original signed-in sender/)});
++test('digest and canonical body refused, no schema/authority import',async()=>{let p=await fruit(),r={id:randomUUID(),digest:p.digest,body_text:I.canonical(p.body)};assert.deepEqual(await B.parcel(r),p);await assert.rejects(B.parcel({...r,body_text:JSON.stringify(p.body)}),/not canonical/);await assert.rejects(B.parcel({...r,digest:'sha256:'+'0'.repeat(64)}),/hash mismatch/);await assert.rejects(B.enqueue(B.fresh(),owner,gate,{...p,body:{...p.body,authority:'ADMIN'}}),/Unsupported seed contract/);let bad=JSON.parse(JSON.stringify((await B.enqueue(B.fresh(),owner,gate,p,nonce)).outbox));bad.entries[0].parcel.body.method='changed';await assert.rejects(B.payload(bad.entries[0],owner),/hash mismatch/)});
++test('only own source route shown to sender and local import is separate',async()=>{let p=await fruit(),ra=randomUUID(),rb=randomUUID(),x={actor:owner,rooms:[{id:ra,created_by:owner},{id:rb,created_by:other}],gates:[{id:gate,source_room:ra,destination_room:rb,revoked_at:null}]};assert.equal(B.outbound(x).length,1);assert.equal(B.inbound(x,{gate_id:gate}),null);let z={...x,actor:other};assert.equal(B.outbound(z).length,0);assert.equal(B.inbound(z,{gate_id:gate}).id,gate);let a=await Y.receive(Y.fresh(),p,'mirage');assert.equal(a.received[0].state,'REVIEW');assert.equal(Y.fresh().received.length,0)});
+--- /dev/null
++++ b/desktop/harbor_home.py
+@@ -0,0 +1,148 @@
++"""Loopback-only desktop Harbor organ. No owner credentials or token storage."""
++import base64, sys, webbrowser, http.server, http.cookies, http.cookiejar, urllib.request as u, urllib.error, json, threading, secrets, time, re
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent
++AUTH='https://YOUR-NEON-AUTH-HOST/harbor/auth'
++DATA='https://YOUR-NEON-DATA-HOST/harbor/rest/v1'
++ORIGIN='http://localhost:8765'
++MAX=18000
++class Refusal(Exception):
++    def __init__(self,msg,code='INPUT'): super().__init__(msg); self.code=code
++class NoRedirect(u.HTTPRedirectHandler):
++    def redirect_request(self,*args,**kwargs): return None
++def text(j,k,m):
++    v=j.get(k)
++    if not isinstance(v,str) or not v or len(v)>m: raise Refusal('Invalid '+k)
++    return v
++def uid(j,k):
++    v=text(j,k,36)
++    if not re.fullmatch(r'[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}',v):raise Refusal('Invalid room or route address')
++    return v
++def email(j):
++    v=text(j,'email',254)
++    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',v):raise Refusal('Invalid enrolled email')
++    return v
++class Harbor:
++    def __init__(self,transport=None):
++        self.jar=http.cookiejar.CookieJar()
++        self.opener=u.build_opener(NoRedirect(),u.HTTPCookieProcessor(self.jar))
++        self.jwt='';self.actor='';self.last=time.monotonic();self.lock=threading.Lock();self.transport=transport
++    def clear(self): self.jwt='';self.actor='';self.jar.clear()
++    def req(self,auth,path,method='GET',data=None,profile='public',minimal=False):
++        if self.transport:return self.transport(self,auth,path,method,data,profile,minimal)
++        h={'Origin':ORIGIN,'Content-Type':'application/json','Accept':'application/json'}
++        if not auth:
++            if not self.jwt:raise Refusal('Sign in first','AUTH')
++            h.update({'Authorization':'Bearer '+self.jwt,'Accept-Profile':profile,'Content-Profile':profile,'Prefer':'return=minimal' if minimal else 'return=representation'})
++        b=json.dumps(data).encode() if data is not None else None
++        if b and len(b)>MAX:raise Refusal('Request too large')
++        req=u.Request((AUTH if auth else DATA)+path,method=method,headers=h,data=b)
++        try:
++            with self.opener.open(req,timeout=20) as r:
++                raw=r.read(1500001)
++                if len(raw)>1500000:raise Refusal('Harbor response too large')
++                return json.loads(raw) if raw else None,r.headers.get('Set-Auth-Jwt')
++        except urllib.error.HTTPError as e:
++            try: code=json.loads(e.read(4096)).get('code',str(e.code))
++            except Exception:code=str(e.code)
++            raise Refusal(f'Harbor refused this request ({e.code}).',code)
++    def rpc(self,profile,name,data):return self.req(False,'/rpc/'+name,'POST',data,profile)[0]
++    def get(self,profile,path):return self.req(False,path,profile=profile)[0]
++    def perform(self,op,j):
++        self.last=time.monotonic()
++        if op=='otp':
++            e=email(j);self.clear();self.req(True,'/email-otp/send-verification-otp','POST',{'email':e,'type':'sign-in'});return {'requested':True}
++        if op=='signin':
++            e=email(j);otp=text(j,'otp',8)
++            if not re.fullmatch(r'[0-9]{6,8}',otp):raise Refusal('Enter verification code')
++            try:
++                self.req(True,'/sign-in/email-otp','POST',{'email':e,'otp':otp})
++                session,token=self.req(True,'/get-session');user=session.get('user',{})
++                if not user.get('emailVerified'):raise Refusal('Verified session required','AUTH')
++                self.actor=uid(user,'id');self.jwt=token or self.req(True,'/token')[0]['token']
++                claims=json.loads(base64.urlsafe_b64decode(self.jwt.split('.')[1]+'==='))
++                if claims.get('sub')!=self.actor:raise Refusal('Provider session subject mismatch.','IDENTITY')
++                found=None
++                for attempt in range(5):
++                    found=self.rpc('living_world','actor',{})
++                    if found is not None:break
++                    if attempt<4:time.sleep(1)
++                if found!=self.actor:raise Refusal('Database identity not yet verified. Sign in again shortly.','IDENTITY')
++                return {'actor':self.actor}
++            except Exception:
++                try:self.req(True,'/sign-out','POST',{})
++                except Exception:pass
++                self.clear();raise
++        if op=='signout':
++            try:self.req(True,'/sign-out','POST',{})
++            finally:self.clear()
++            return {'signedOut':True}
++        if op=='status':return {'actor':self.actor}
++        if not self.actor:raise Refusal('Sign in first','AUTH')
++        if op=='refresh':
++            if self.rpc('living_world','actor',{})!=self.actor:raise Refusal('Sign in again','AUTH')
++            return {'actor':self.actor,'rooms':self.get('public','/rooms?select=id,name,community_id,created_by&order=name&limit=100'),'gates':self.get('living_world','/gates?select=id,source_room,destination_room,revoked_at&order=opened_at.desc&limit=100'),'parcels':self.get('living_world','/parcels?select=id,gate_id,body_text,digest,seq&order=seq.desc&limit=100'),'decisions':self.get('living_world','/decisions?select=parcel_id,decision&order=decided_at.desc&limit=100')}
++        if op=='create_room':
++            name=text(j,'name',100).strip();cid=uid(j,'community')
++            if len(name)<2:raise Refusal('Choose a room name')
++            self.req(False,'/communities','POST',{'id':cid,'name':name,'created_by':self.actor},minimal=True)
++            return self.rpc('public','create_fellowship_room',{'p_community':cid,'p_name':name})
++        if op=='invite':return self.rpc('public','issue_room_invite',{'p_room':uid(j,'room'),'p_role':'viewer','p_target_email':email(j)})
++        if op=='redeem':
++            t=text(j,'token',64)
++            if not re.fullmatch(r'[a-f0-9]{64}',t):raise Refusal('Invalid invitation code')
++            return self.rpc('public','redeem_room_invite',{'p_token':t})
++        if op=='open':return self.rpc('living_world','open_gate',{'src':uid(j,'source'),'dst':uid(j,'destination')})
++        if op=='revoke':return self.rpc('living_world','revoke_gate',{'g':uid(j,'gate')})
++        if op=='send':
++            digest=text(j,'digest',71)
++            if not re.fullmatch(r'sha256:[a-f0-9]{64}',digest):raise Refusal('Invalid digest')
++            return self.rpc('living_world','send_fruit',{'g':uid(j,'gate'),'request_nonce':uid(j,'nonce'),'expected_digest':digest,'canonical_body':text(j,'body',10000)})
++        if op=='decide':
++            choice=text(j,'choice',8)
++            if choice not in ('KEPT','DECLINED'):raise Refusal('Invalid disposition')
++            return self.rpc('living_world','decide_fruit',{'p':uid(j,'parcel'),'choice':choice})
++        raise Refusal('Unsupported Harbor operation')
++sessions={};slock=threading.Lock()
++class Handler(http.server.BaseHTTPRequestHandler):
++    def log_message(self,format,*args): pass
++    def local(self):return self.headers.get('Host')=='localhost:8765'
++    def get_session(self):
++        try:
++            c=http.cookies.SimpleCookie(self.headers.get('Cookie',''));sid=c['reclamation_harbor'].value
++        except Exception:sid=''
++        with slock:
++            for key,v in list(sessions.items()):
++                if time.monotonic()-v.last>900 and not v.lock.locked():v.clear();del sessions[key]
++            if sid in sessions:return sid,sessions[sid]
++            if len(sessions)>=8:raise Refusal('Too many local sessions. Wait or restart the local desk.')
++            sid=secrets.token_urlsafe(32);sessions[sid]=Harbor();return sid,sessions[sid]
++    def send(self,status,body,ctype='application/json',sid=None):
++        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
++        if sid:self.send_header('Set-Cookie','reclamation_harbor='+sid+'; Path=/; HttpOnly; SameSite=Strict')
++        self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
++    def do_GET(self):
++        if not self.local():self.send(403,b'{}');return
++        target={'/':'RECLAMATION-HOME.html','/RECLAMATION-HOME.html':'RECLAMATION-HOME.html','/WORLD.html':'WORLD.html'}.get(self.path)
++        if not target:self.send(404,b'{}');return
++        self.send(200,(ROOT/target).read_bytes(),'text/html; charset=utf-8')
++    def do_POST(self):
++        if not self.local() or self.path!='/_harbor' or self.headers.get('Origin')!=ORIGIN or not self.headers.get('Content-Type','').startswith('application/json'):
++            self.send(403,b'{}');return
++        sid=None
++        try:
++            size=int(self.headers.get('Content-Length','0'))
++            if not 0<size<=MAX:raise Refusal('Invalid request size')
++            req=json.loads(self.rfile.read(size));assert set(req)=={'op','data'} and isinstance(req['data'],dict)
++            sid,session=self.get_session()
++            with session.lock: data=session.perform(req['op'],req['data'])
++            out={'ok':True,'data':data}
++        except Refusal as e:out={'ok':False,'message':str(e),'code':e.code}
++        except Exception:out={'ok':False,'message':'Harbor unavailable. Your local Home is unaffected.'}
++        self.send(200,json.dumps(out).encode(),sid=sid)
++if __name__=='__main__':
++    print('Reclamation Harbor Home: '+ORIGIN+' (loopback only). No requests leave until you choose a Harbor action.')
++    with http.server.ThreadingHTTPServer(('127.0.0.1',8765),Handler) as server:
++        if '--open' in sys.argv:webbrowser.open(ORIGIN)
++        try:server.serve_forever()
++        except KeyboardInterrupt:pass
+--- /dev/null
++++ b/desktop/live_readonly_smoke.py
+@@ -0,0 +1,27 @@
++"""Optional operator-authorized single enrolled-session smoke test.
++Sends precisely one OTP; no database writes; no credentials in output.
++"""
++import urllib.request as u, urllib.error, http.cookiejar,json,os,getpass
++op=u.build_opener(u.HTTPCookieProcessor(http.cookiejar.CookieJar()))
++BASE='http://localhost:8765'
++def call(action,data={},origin=BASE):
++    req=u.Request(BASE+'/_harbor',data=json.dumps({'op':action,'data':data}).encode(),headers={'Content-Type':'application/json','Origin':origin},method='POST')
++    try:
++        with op.open(req,timeout=50) as r:
++            d=json.load(r);assert d.get('ok'),d.get('message');return d['data']
++    except urllib.error.HTTPError as e:return e.code
++assert b'The Harbor' in op.open(BASE).read() # generated HTML includes the UI
++assert call('status',origin='https://example.invalid')==403
++print('PASS loopback HTML and foreign-origin refusal',flush=True)
++assert call('status')['actor']==''
++email=os.environ['HARBOR_SMOKE_EMAIL']
++assert call('otp',{'email':email})['requested']
++print('PASS real OTP request',flush=True)
++try:
++    code=getpass.getpass('Enter enrollment OTP: ')
++    a=call('signin',{'email':email,'otp':code});assert a['actor']
++    s=call('refresh');assert s['actor']==a['actor']
++    print('PASS actual managed provider session through desktop relay; allowed room count:',len(s['rooms']),flush=True)
++finally:
++    try: assert call('signout')['signedOut'];print('PASS signout',flush=True)
++    except Exception: print('Signout failed; local server must close.',flush=True)
+--- /dev/null
++++ b/desktop/test_harbor_home.py
+@@ -0,0 +1,37 @@
++import unittest, uuid, base64, json
++from harbor_home import Harbor, Refusal
++def fake_token(a):return 'a.'+base64.urlsafe_b64encode(json.dumps({'sub':a}).encode()).decode().rstrip('=')+'.b'
++class Port(unittest.TestCase):
++    def test_no_network_before_explicit_action_or_generic_url(self):
++        calls=[]
++        def transport(*a):calls.append(a[2]);return None,None
++        h=Harbor(transport)
++        self.assertEqual(h.perform('status',{}),{'actor':''})
++        with self.assertRaises(Refusal):h.perform('refresh',{})
++        with self.assertRaises(Refusal):h.perform('https://evil.example/',{})
++        self.assertEqual(calls,[])
++    def test_hosted_actor_and_send_fixed_rpc(self):
++        calls=[];a=str(uuid.uuid4());g=str(uuid.uuid4());n=str(uuid.uuid4())
++        def transport(h,auth,path,method,body,profile,minimal):
++            calls.append((auth,path,method,body))
++            if path=='/get-session':return {'user':{'id':a,'emailVerified':True}},fake_token(a)
++            if path=='/rpc/actor':return a,None
++            return None,None
++        h=Harbor(transport)
++        h.perform('otp',{'email':'player@example.com'})
++        self.assertEqual(h.perform('signin',{'email':'player@example.com','otp':'123456'}),{'actor':a})
++        h.perform('send',{'gate':g,'nonce':n,'digest':'sha256:'+'0'*64,'body':'{}'})
++        self.assertEqual(calls[-1][1],'/rpc/send_fruit')
++        self.assertEqual(calls[-1][3]['request_nonce'],n)
++        with self.assertRaises(Refusal):h.perform('send',{'gate':'https://evil.example','nonce':n,'digest':'sha256:'+'0'*64,'body':'{}'})
++        h.perform('signout',{});self.assertEqual(h.jwt,'')
++    def test_mismatched_identity_never_admits(self):
++        a=str(uuid.uuid4())
++        def transport(h,auth,path,method,body,profile,minimal):
++            if path=='/get-session':return {'user':{'id':a,'emailVerified':True}},fake_token(a)
++            if path=='/rpc/actor':return str(uuid.uuid4()),None
++            return None,None
++        h=Harbor(transport)
++        with self.assertRaises(Refusal):h.perform('signin',{'email':'fixture@example.com','otp':'123456'})
++        self.assertEqual(h.actor,'');self.assertEqual(h.jwt,'')
++if __name__=='__main__':unittest.main()
+--- /dev/null
++++ b/START-HARBOR-HOME.cmd
+@@ -0,0 +1,4 @@
++@echo off
++cd /d "%~dp0"
++python desktop\harbor_home.py --open
++pause
+--- /dev/null
++++ b/START-HARBOR-HOME.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++cd "$(dirname "$0")"
++python3 desktop/harbor_home.py --open
+--- /dev/null
++++ b/README-014.md
+@@ -0,0 +1,27 @@
++# RECLAMATION HOME 014 — THE HARBOR DOOR
++A signed Android update and loopback desktop desk for the existing private Home.
++ 
++## Play
++1. Install the APK over Home 011 (same package and development signer); open Dawn → Enter the Harbor, or the Living World → Harbor. On Windows extract the source ZIP, double-click START-HARBOR-HOME.cmd and use the newly opened http://localhost:8765. Standalone HTML remains offline; the Harbor door explains how to connect.
++2. Enter an already enrolled pilot email, request a verification code, then enter it. No public registration, no passwords, no owner credentials. The real provider verifies the session, and the database actor must match the session and JWT. If a newly verified actor has not propagated to the database, retry the identity read for a bounded interval. Refuse a nonmatching actor.
++3. Create a shared room or accept a deliberately shared email-bound invitation. Copy room addresses to known collaborators. To open a receiving gate, enter a known source room address and choose your own destination. The recipient controls the gate; it grants permission to offer a method, not to browse another person's private personal records.
++4. In the Living World after recording an actual task outcome and resulting fruit, choose Offer in Harbor. Write a clean reusable method, review it and select an open outgoing gate. An exact pending request is preserved locally before the send; if a response fails or is ambiguous, Retry same offer uses the identical nonce and body. A remote parcel ID means offered, not accepted.
++5. Review received methods. Keep or Decline is a separate decision made by the destination room owner. Bring kept method home explicitly puts its hash-verified native parcel in a selected local World as REVIEW. Local Keep and Try/teach remain voluntary steps. No task completion or resource inherited.
++ 
++## Boundaries
++The Android WebView still blocks all network loads and serves only packaged local pages. A fixed-host HTTPS native organ performs only named Auth/Data API operations. The desktop equivalent binds 127.0.0.1:8765, requires Host/Origin localhost and JSON for POST, sets HttpOnly/SameSite local session cookie, keeps provider cookie/JWT in memory, and rejects arbitrary routes. No background sync or network on Home startup. Sign out explicitly. The local data store is unencrypted, so share only deliberately generalized methods. The Harbor outbox has a separate export; existing Home notebooks and native backup rules are unchanged. A bounded recent remote snapshot (max 100 per collection) is not a lossless event feed. No production changes, enrollment opening, tracking, auto-publishing, or financial controls.
++ 
++## What actually passed
++- 122 local Node/DOM checks including login-shaped fixture UI, explicit decision and local import, stable outbox nonce, actor/hash fences. 19 original Treasury checks. Three Python transport tests. Twenty isolated cold checks plus network-denied fixture crossing passed.
++- Real PostgreSQL WASM fixture crossing through 014 outbox, exact replay, outsider refusal, independent native local import and new candidate quest. Native donor Harbor #3 at 488ef799e3780d179f83ddc5a15b435d6caa0090.
++- Real localhost desktop relay: checked exact HTML and foreign-Origin refusal, requested OTP only for existing authorized test alias, provider sign-in first failed identity check then reran with bounded null-actor polling and exact JWT subject match; real verified provider session retrieved two own authorized rooms; sign-out succeeded. No hosted application-table writes made during this read-only smoke; authentication sessions were created and cleared; prior 013 genuine three-player hosted exchange remains the server proof.
++- Android APK compiled, signed and certificate matches 011. No physical device networking or UI field acceptance yet; no claim of a live public MMO.
++ 
++## Build
++Parent exact SHA256: 017c21d9af047bce14ca7a3368cfeb0bf5fd3358feb4063947d4213d2d08a2c4.
++python src/build.py
++node --test src/*.test.cjs src/test-home.cjs src/dom-test.cjs
++node src/harbor-cross.mjs /path/to/living-world-012
++(cd desktop && python -m unittest test_harbor_home.py)
++bash build-apk.sh
++The portable source includes the actual staging endpoint addresses but no credential or signing material. The Git source delta uses placeholders to avoid inviting traffic to the closed pilot; privately configure exact Auth and Data API HTTPS hosts as required. The 013 earlier concurrency 400s remain an unresolved test, not silently repaired.
+--- /dev/null
++++ b/RECEIPT-014.json
+@@ -0,0 +1 @@
++{"generation":"014","parent_zip_sha256":"017c21d9af047bce14ca7a3368cfeb0bf5fd3358feb4063947d4213d2d08a2c4","harbor_donor_head":"488ef799e3780d179f83ddc5a15b435d6caa0090","node_dom_checks":122,"native_treasury_checks":19,"python_transport_checks":3,"local_postgres_fixture":"PASS","desktop_real_verified_readonly":"PASS on retest; first identity gate HOLD","android_build":"PASS","android_device":"HOLD","public_enrollment":"closed","hosted_application_writes_in_014":0,"test_auth_sessions_remaining":0,"cold_checks":20,"remote_sync":"explicit bounded snapshot","new_signer":false}
