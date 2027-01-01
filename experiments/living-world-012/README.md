@@ -1,0 +1,21 @@
+# JUBILEE 2027 — LIVING WORLD 012: THE HARBOR
+January 1, 2027. A multi-player PostgreSQL substrate, not a public deployment.
+
+## What it does
+A person's Reclamation Home stays private. A shared room is a separate fellowSHIP community/room; actual owner and member access is enforced by native PostgreSQL row-level security. A destination owner opens a narrowly addressed gate to a source room. A source owner sends a clean 011 traveling fruit, with exact canonical bytes and digest. A destination owner explicitly keeps or declines it. The recipient may download the parcel and import it into their separate Home 011 book. Nobody acquires another user's stock, private journals, task history, money, or authority.
+
+Native source manifest includes exact Git heads and blob hashes, all verified. [fellowSHIP #1](https://github.com/the-static-collective/fellowSHIP/pull/1) (e6e088f), [FREEPORT #6](https://github.com/the-static-collective/freeport/pull/6) (9d47e84), [reLATTE #43](https://github.com/the-static-collective/reLATTE/pull/43) (08b45ed). Live read-only Neon schema inventory confirmed fellowSHIP Commons (main, database fellowship), FREEPORT (freeport-008-dev), and MAXHINAL N01/N02 (max13-crossing-pilot). No auth/account rows, keys, private journals, or credentials were read. No hosted writes. This is a method courier, not signed reLATTE transport. A digest proves integrity, not authorship or effectiveness.
+
+The original fellowSHIP SQL has one invalid lone-dollar function literal in private.current_uid(). The deployed function uses proper dollar quoting (verified via read-only pg_get_functiondef). Local loader repairs ONLY those delimiters; original source unchanged. Native RLS helpers, tables, permissions and task triggers execute, as does original 005 room creation. Native 004 verified invitation source retained; managed auth/email delivery remain hosted acceptance gates. Local fixture creates fictional subjects and uses a trusted server-side UID injection shim in sql/fixture-auth.sql. It does not authenticate real people. Viewer grants during load are fictional.
+
+## Run locally (Node 22+)
+1. Extract the kit; run npm ci --ignore-scripts once. PGlite 0.3.14 (Apache-2.0) pinned via lockfile. Downloads local PostgreSQL WASM engine; afterward no network except loopback. Engine omitted from mobile-friendly ZIP.
+2. node --test tests/integration.test.mjs tests actual PostgreSQL role policies, unwanted access, replay, destination decisions and restart.
+3. node tests/load.mjs 1024 launches 1,024 synthetic identities, 512 rooms and bounded parallel HTTP requests. One serialized PostgreSQL WASM instance, not distributed or production concurrency.
+4. node demo.mjs serves loopback-only Harbor at http://127.0.0.1:8765. Two independent test bearer tokens and room IDs print in terminal. Enter in two browser windows or profiles. Destination opens gate to source; source offers a clean 011 parcel; destination chooses/downloads. Refresh for latest state. Demo uses fictional memory-only data; integration restart test uses disk-backed database.
+5. Optional exact 011 crossing: node tests/home-cross.mjs path/to/extracted/Home011 runs the original native source to generate a method, exchange through PostgreSQL, import into a fresh native Quest Table.
+
+## Not yet live
+Real Neon Auth, enrollment, external hosting, rate limits, moderation, data erasure/export, session rotation not tested for production. Never publish the fixture HTTP server. Existing fellowSHIP owners can add collaborators; for a real cohort use original verified invitation flow and audit membership writes. One per-route gate lock serializes sends/revocation/admission. Nonce and digest unique per gate; immutable decisions. Need separate actual PG connections for true transaction contention. Cursor is exploratory per-room parcel sequence, not a lossless cross-route changefeed: sequence allocation precedes commit, decisions separate. Refresh bounded snapshot for decisions; implement commit-consistent replay before reliable multi-client sync. Foreign agents need separate revocable grants and native signed reLATTE adapter. No human participant or external result demonstrated.
+
+Next gate: schema-only Neon staging and two authenticated test accounts, not main. See STAGING.md.
