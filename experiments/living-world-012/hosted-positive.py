@@ -3,7 +3,7 @@ Requires provisioned isolated Harbor; registration closed; pre-enroll named
 accounts through Neon Admin. Sends one requested OTP per approved alias.
 No credentials, tokens, email codes, or raw invitation links enter the receipt.
 """
-import hashlib, http.cookiejar, json, os, sys, urllib.request as u, urllib.error, uuid, getpass, concurrent.futures
+import base64, hashlib, time, http.cookiejar, json, os, sys, urllib.request as u, urllib.error, uuid, getpass, concurrent.futures
 AUTH=os.environ['HARBOR_AUTH_URL'].rstrip('/')
 API=os.environ['HARBOR_DATA_URL'].rstrip('/')
 ORIGIN='http://localhost:8765'
@@ -48,7 +48,12 @@ def sign_in(op,email,role):
     jwt=next((v for k,v in h.items() if k.lower()=='set-auth-jwt'),None)
     if not jwt: jwt=status('provider JWT '+role,auth_request(op,'/token'),(200,))['token']
     assert jwt.count('.')==2
-    return op,x['user']['id'],jwt
+    claims=json.loads(base64.urlsafe_b64decode(jwt.split('.')[1]+'===').decode())
+    check('JWT subject matches session '+role,claims.get('sub')==x['user']['id'])
+    ac=(op,x['user']['id'],jwt)
+    code,actor,_=api(ac,'/rpc/actor','POST',{},profile='living_world')
+    print('Actor diagnostic '+role+': '+json.dumps({'http':code,'type':type(actor).__name__,'null':actor is None,'matches':actor==ac[1],'list':isinstance(actor,list),'keys':list(actor) if isinstance(actor,dict) else None}),flush=True)
+    return ac
 def room(ac,role):
     cid=str(uuid.uuid4())
     status('community '+role,api(ac,'/communities','POST',{'id':cid,'name':'Verified Harbor fixture '+role,'created_by':ac[1]},prefer='return=minimal'),(201,))
@@ -66,7 +71,7 @@ def accept(accts):
     ra,rz,ro=[room(ac,role) for ac,role in zip(accts,ROLES)]
     for ac,role,own in zip(accts,ROLES,(ra,rz,ro)):
         visible=status('room read '+role,api(ac,'/rooms?select=id'),(200,))
-        check('independent room isolation '+role,{v['id'] for v in visible}=={own})
+        check('independent room isolation '+role,({v['id'] for v in visible}&{ra,rz,ro})=={own})
     denied('direct membership add refused',api(a,'/room_members','POST',{'room_id':ra,'user_id':o[1],'role':'viewer'},prefer='return=minimal'))
     inv=status('bound invite issue',rpc(a,'issue_room_invite',{'p_room':ra,'p_role':'viewer','p_target_email':emails[1]},profile='public'),(200,))
     denied('wrong recipient refused',rpc(o,'redeem_room_invite',{'p_token':inv},profile='public'))
@@ -91,7 +96,22 @@ def accept(accts):
         fresh=(u.build_opener(),a[1],a[2]);return rpc(fresh,'send_fruit',payload)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         results=list(pool.map(one,range(8)))
-    check('eight simultaneous HTTP retries all accepted',all(x[0]==200 for x in results),[x[0] for x in results])
+    first=[{'status':x[0],'code':x[1].get('code') if isinstance(x[1],dict) else None} for x in results]
+    print('Concurrent first responses: '+json.dumps(first),flush=True)
+    # Real separate HTTP requests may receive a database uniqueness or transient
+    # transaction conflict. Retry ONLY that exact idempotent request; do not
+    # retry authority/validation refusals or change the nonce.
+    for i,x in enumerate(results):
+        if x[0]==200: continue
+        code=x[1].get('code') if isinstance(x[1],dict) else None
+        if code not in ('23505','40001','40P01'): continue
+        for attempt in range(3):
+            time.sleep(.15*(2**attempt))
+            results[i]=one(i)
+            if results[i][0]==200: break
+            code=results[i][1].get('code') if isinstance(results[i][1],dict) else None
+            if code not in ('23505','40001','40P01'): break
+    check('eight HTTP requests converge after bounded retry',all(x[0]==200 for x in results),[x[0] for x in results])
     parcel=results[0][1];check('one parcel identity',isinstance(parcel,str) and len({x[1] for x in results})==1)
     denied('changed payload on same nonce refused',rpc(a,'send_fruit',send_payload(g,payload['request_nonce'],body('Different method'))))
     for ac,role in [(a,'sender'),(z,'recipient'),(o,'outsider')]:

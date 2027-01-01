@@ -11,3 +11,6 @@ Run:
 The harness prompts privately for each OTP. It refuses an unverified provider identity and verifies its database actor is the same subject. Creates separate test rooms, checks outsider isolation, refuses direct membership insertion, rejects wrong recipient/replay of the email-bound invitation, tests destination-owned gate, eight simultaneous HTTPS retries, tamper/nonce/decision/revocation controls, then exports the exact native fruit for independent import. Sign-out attempted in finally. Do not describe concurrent HTTP calls as independently observed PostgreSQL connections. No real human results or automatic imported achievements.
  
 Current readiness: Python syntax check and the native Home 011 produce/consume pair passed on Jan 1, 2027. Hosted verified-positive test not yet run; test aliases and email verification must be authorized. No emails have been sent by this harness yet.
+
+## Hosted witness update
+Three actual provider-verified operator-controlled identities completed the positive test on January 1. Two earlier runs exposed identity mismatch and intermittent concurrent HTTP 400s, retained in VERIFIED-WITNESS.md. Last run eight requests converged immediately, exact returned fruit inherited offline, and all three sessions signed out. No real-user or launch claim.
